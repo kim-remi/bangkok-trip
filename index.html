@@ -1874,15 +1874,16 @@ function openPayment(p,prefill,dupOf){
       const a=num(f.amount.value),u=sum();h.innerHTML=u>0?`Applied <b>${esc(fmtMoney(u,cur))}</b> of ${esc(fmtMoney(a,cur))}${a-u>0.005?` · ${esc(fmtMoney(a-u,cur))} goes toward the overall balance`:''}`:'Not tied to specific expenses. It counts toward the overall balance.'}
     function draw(){list=openFor(f.from.value,f.to.value,excl).filter(x=>x.left>0.005||ap[x.e.id]!=null);Object.keys(ap).forEach(k=>{if(!list.some(x=>x.e.id===k))delete ap[k]});
       $('#aplist',sh).innerHTML=list.length?`<div class="aplist">${list.map(x=>{const on=ap[x.e.id]!=null;return `<div class="aprow"><label class="grow row" style="gap:10px;min-width:0;align-items:center"><input type="checkbox" data-apchk="${esc(x.e.id)}" ${on?'checked':''}><span class="grow" style="min-width:0"><b class="trunc" style="display:block;font-size:14px">${esc(x.e.desc||'Expense')}</b><span class="muted small">${x.e.date?esc(fmtD(x.e.date,{month:'short',day:'numeric'}))+' · ':''}${x.left<x.share-0.005?`${esc(money(x.left,cur))} left of ${esc(money(x.share,cur))}`:`owes ${esc(money(x.share,cur))}`}</span></span></label><input class="apamt" inputmode="decimal" data-apamt="${esc(x.e.id)}" value="${on?esc(ap[x.e.id]):''}" placeholder="${show(x.left)}" ${on?'':'disabled'} aria-label="Amount for ${esc(x.e.desc||'expense')}"></div>`}).join('')}</div>`:'';hint()}
-    function bump(){const u=sum();if(u>num(f.amount.value)+0.005)f.amount.value=u.toFixed(dec);hint()}
+    let touched=false;
+    function bump(){const u=sum();if((!touched&&u>0.005)||u>num(f.amount.value)+0.005)f.amount.value=u.toFixed(dec);hint()}
     function fill(){const a=num(f.amount.value);let r=a;ap={};list.forEach(x=>{const m=Math.min(+fromBase(x.left,cur),r);if(m>0.005){ap[x.e.id]=m.toFixed(dec);r-=m}});if(!a){list.forEach(x=>ap[x.e.id]=show(x.left));f.amount.value=sum().toFixed(dec)}draw()}
-    f.from.addEventListener('change',()=>{ap={};draw()});f.to.addEventListener('change',()=>{ap={};draw()});f.amount.addEventListener('input',hint);
+    f.from.addEventListener('change',()=>{ap={};draw()});f.to.addEventListener('change',()=>{ap={};draw()});f.amount.addEventListener('input',()=>{touched=true;hint()});
     $('[data-fill]',sh).onclick=fill;
     sh.addEventListener('change',e=>{const id=e.target.dataset&&e.target.dataset.apchk;if(id==null)return;const x=list.find(y=>y.e.id===id);
       if(e.target.checked){const others=sum();const a=num(f.amount.value);const room=a-others;ap[id]=(room>0.005?Math.min(room,+fromBase(x.left,cur)):+fromBase(x.left,cur)).toFixed(dec)}else delete ap[id];draw();bump()});
     sh.addEventListener('input',e=>{const id=e.target.dataset&&e.target.dataset.apamt;if(id==null)return;ap[id]=e.target.value;bump()});
     sh.addEventListener('focusout',e=>{const id=e.target.dataset&&e.target.dataset.apamt;if(id==null)return;const x=list.find(y=>y.e.id===id);const mx=+fromBase(x.left,cur);if(num(ap[id])>mx+0.005){ap[id]=mx.toFixed(dec);e.target.value=ap[id];toast(`That’s all ${f.from.value} owes on this one`);bump()}});
-    draw();if(prefill&&prefill.autoFill)fill();
+    draw();if(prefill&&prefill.autoFill)fill();touched=!!f.amount.value&&Math.abs(sum()-num(f.amount.value))>0.005;
     $('[data-close]',sh).onclick=()=>closeSheet();
     f.addEventListener('submit',e=>{e.preventDefault();const a=toBase(num(f.amount.value),cur);if(!(a>0)||f.from.value===f.to.value){toast('Check the amount and people');return}
       const applies=list.filter(x=>ap[x.e.id]!=null&&num(ap[x.e.id])>0).map(x=>({exp:x.e.id,amt:Math.round(Math.min(x.left,toBase(num(ap[x.e.id]),cur))*1e4)/1e4}));
