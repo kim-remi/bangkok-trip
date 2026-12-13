@@ -87,6 +87,14 @@ h2.pg{font-size:30px;margin:6px 0 2px}
 .seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.08)}
 .hscroll{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:4px 16px 8px;scroll-snap-type:x proximity}
 .hscroll::-webkit-scrollbar{display:none}
+.aplist{border:1px solid var(--line);border-radius:14px;background:#fff;overflow:hidden}
+.aprow{display:flex;align-items:center;gap:10px;padding:10px 12px;border-top:1px solid var(--line)}
+.aprow:first-child{border-top:0}
+.aprow input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:var(--jade)}
+.aprow .apamt{width:92px;flex:none;text-align:right;padding:8px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-weight:700;background:#FBF7F0}
+.aprow .apamt:disabled{opacity:.45}
+.paidlist{display:grid;gap:10px}
+.paidrow{display:flex;align-items:center;gap:10px}
 .hcal{padding:12px 12px 10px}
 .hcal .mh{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
 .hcal .mh b{font-family:var(--serif);font-size:19px}
@@ -739,6 +747,12 @@ function balances(){
   S.payments.forEach(p=>{const a=+p.amount||0;b[p.from]=(b[p.from]||0)+a;b[p.to]=(b[p.to]||0)-a});
   return b;
 }
+function paidToward(expId,from,to,excl){return S.payments.reduce((t,p)=>p.id!==excl&&p.from===from&&p.to===to?t+(p.applies||[]).filter(a=>a.exp===expId).reduce((u,a)=>u+(+a.amt||0),0):t,0)}
+function owedOn(e,excl){if(!e||!e.paidBy)return[];return Object.entries(shares(e)).filter(([p,v])=>p!==e.paidBy&&v>0.005).map(([p,v])=>{const pd=e.settled?v:paidToward(e.id,p,e.paidBy,excl);return{p,share:v,paid:Math.min(v,pd),left:Math.max(0,v-pd)}})}
+function expStatus(e){if(e.settled)return{k:'settled'};if(!e.paidBy)return{k:''};const rows=owedOn(e);if(!rows.length)return{k:''};const left=rows.reduce((s,r)=>s+r.left,0),paid=rows.reduce((s,r)=>s+r.paid,0);return left<0.01?{k:'paid'}:paid>0.005?{k:'partial',left,paid}:{k:'open',left}}
+function openFor(from,to,excl){return allExpenses().filter(e=>e.paidBy===to&&!e.settled&&(shares(e)[from]||0)>0.005&&from!==to).map(e=>{const share=shares(e)[from];const paid=paidToward(e.id,from,to,excl);return{e,share,left:Math.max(0,share-paid)}}).sort((a,b)=>(a.e.date||'').localeCompare(b.e.date||''))}
+function paidBlock(e){if(!e||!e.paidBy||e.settled)return'';const rows=owedOn(e);if(!rows.length)return'';
+  return `<div class="fld" style="margin-top:12px"><span>Who’s paid ${esc(e.paidBy)} back</span><div class="paidlist">${rows.map(r=>{const pct=r.share?Math.min(100,r.paid/r.share*100):0;return `<div class="paidrow">${avatar(r.p,28)}<div class="grow"><div class="row" style="justify-content:space-between;gap:8px"><b style="font-size:14px">${esc(r.p)}</b><span class="small ${r.left<0.01?'pos':''}" style="font-weight:700">${r.left<0.01?'Paid in full':`${money(r.paid)} of ${money(r.share)}`}</span></div><div class="bar" style="margin-top:5px"><i style="width:${pct}%;background:#3E9A72"></i></div></div>${r.left<0.01||S.readonly?'':`<button type="button" class="btn sm light" data-act="payToward" data-exp="${esc(e.id)}" data-from="${esc(r.p)}">Pay</button>`}</div>`}).join('')}</div><small class="hint">Tap Pay to record a full or partial payment toward this expense.</small></div>`}
 function settleUp(b){
   const cr=[],db=[];for(const[p,v]of Object.entries(b)){if(v>0.005)cr.push([p,v]);else if(v<-0.005)db.push([p,-v])}
   cr.sort((a,c)=>c[1]-a[1]);db.sort((a,c)=>c[1]-a[1]);const out=[];let i=0,j=0;
@@ -1268,7 +1282,7 @@ function vMoney(){
     <div class="row" style="margin-top:14px;flex-wrap:wrap;gap:6px"><span class="small" style="opacity:.8;font-weight:700">I am:</span>${tr.map(p=>`<button class="pchip ${me===p?'on':''}" style="${me===p?'background:#fff;color:#0F3B3A;border-color:#fff':'background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.2)'}" data-me="${esc(p)}">${avatar(p,20)} ${esc(p)}</button>`).join('')}</div>
   </section>
   <div class="sec"><h3>Settle up</h3></div>
-  <div class="card">${sug.map(s=>`<div class="settle">${avatar(s.from,30)}<div class="grow"><b>${esc(s.from)}</b> <span class="muted">pays</span> <b>${esc(s.to)}</b><div class="small" style="font-weight:800">${money(s.amount)} <span class="muted" style="font-weight:600">${cur!==base()?'· '+fmtMoney(s.amount,base()):'· '+fmtMoney(fromBase(s.amount,local()),local())}</span></div></div>${S.readonly?'':`<button class="btn sm ghost" data-act="recordPay" data-from="${esc(s.from)}" data-to="${esc(s.to)}" data-amt="${s.amount}">Mark paid</button>`}</div>`).join('')||`<div class="empty small">${allExpenses().length?'Everyone is square. 🎉':'Add an expense to see who owes whom.'}</div>`}</div>
+  <div class="card">${sug.map(s=>`<div class="settle">${avatar(s.from,30)}<div class="grow"><b>${esc(s.from)}</b> <span class="muted">pays</span> <b>${esc(s.to)}</b><div class="small" style="font-weight:800">${money(s.amount)} <span class="muted" style="font-weight:600">${cur!==base()?'· '+fmtMoney(s.amount,base()):'· '+fmtMoney(fromBase(s.amount,local()),local())}</span></div></div>${S.readonly?'':`<button class="btn sm ghost" data-act="recordPay" data-from="${esc(s.from)}" data-to="${esc(s.to)}" data-amt="${s.amount}">Record payment</button>`}</div>`).join('')||`<div class="empty small">${allExpenses().length?'Everyone is square. 🎉':'Add an expense to see who owes whom.'}</div>`}</div>
   <div class="sec"><h3>Balances</h3></div>
   <div class="card">${tr.map(p=>{const v=b[p]||0;const w=Math.abs(v)/maxAbs*50;return `<div class="bal">${avatar(p,28)}<div><b style="font-size:14px">${esc(p)}</b><div style="position:relative;height:6px;background:#F1EADF;border-radius:9px;margin-top:5px"><i style="position:absolute;top:0;bottom:0;border-radius:9px;${v>=0?`left:50%;width:${w}%;background:#3E9A72`:`right:50%;width:${w}%;background:#E0675C`}"></i><i style="position:absolute;left:50%;top:-2px;bottom:-2px;width:2px;background:#D7CCB9"></i></div></div><span class="${v>0.005?'pos':v<-0.005?'neg':'muted'}" style="font-size:14px">${v>0.005?'+':''}${money(v)}</span></div>`}).join('')}</div>
   <div class="sec"><h3>By category</h3>${S.readonly?'':`<button class="link" data-act="budgets">${icon('edit',14)} Set budgets</button>`}</div>
@@ -1279,14 +1293,14 @@ function vMoney(){
   </div></div>`;
 }
 function exRow(e,me){
-  const C=ECATS[e.category]||ECATS.Other;const tags=(e.fromRes?`<span class="pill blue" style="font-size:11px">${icon('ticket',11)} Booking</span>`:'')+(e.settled?`<span class="pill ok" style="font-size:11px">Settled</span>`:'')+(!e.paidBy?`<span class="pill warn" style="font-size:11px">Not paid yet</span>`:'')+((e.photos||[]).length?`<span class="pill" style="font-size:11px">${icon('camera',11)} ${(e.photos||[]).length}</span>`:'');const n=((e.split&&e.split.people)||[]).length;const tot=toBase(e.amount,e.currency);const sh=me?shares(e)[me]||0:0;
+  const C=ECATS[e.category]||ECATS.Other;const tags=(e.fromRes?`<span class="pill blue" style="font-size:11px">${icon('ticket',11)} Booking</span>`:'')+(()=>{const st=expStatus(e);return st.k==='settled'||st.k==='paid'?`<span class="pill ok" style="font-size:11px">${st.k==='paid'?'Paid back':'Settled'}</span>`:st.k==='partial'?`<span class="pill warn" style="font-size:11px">Partly paid · ${esc(money(st.left))} left</span>`:''})()+(!e.paidBy?`<span class="pill warn" style="font-size:11px">Not paid yet</span>`:'')+((e.photos||[]).length?`<span class="pill" style="font-size:11px">${icon('camera',11)} ${(e.photos||[]).length}</span>`:'');const n=((e.split&&e.split.people)||[]).length;const tot=toBase(e.amount,e.currency);const sh=me?shares(e)[me]||0:0;
   let right=`<span class="amt">${money(tot)}<small class="muted">${esc(fmtMoney(+e.amount||0,e.currency||local()))}</small></span>`;
   if(me&&(e.settled||!e.paidBy))right=`<span class="amt"><span class="muted" style="font-size:13px">your share</span><small style="font-size:13.5px;font-weight:800">${money(sh)}</small></span>`;
-  else if(me){const lent=e.paidBy===me?tot-sh:-sh;right=`<span class="amt"><span class="${lent>0.005?'pos':lent<-0.005?'neg':'muted'}" style="font-size:13px">${lent>0.005?'you lent':lent<-0.005?'you owe':'not involved'}</span><small class="${lent>0.005?'pos':lent<-0.005?'neg':'muted'}" style="font-size:13.5px;font-weight:800">${Math.abs(lent)>0.005?money(Math.abs(lent)):''}</small></span>`}
+  else if(me){const ow=owedOn(e);const lent=e.paidBy===me?ow.reduce((t,r)=>t+r.left,0):-((ow.find(r=>r.p===me)||{left:0}).left);right=`<span class="amt"><span class="${lent>0.005?'pos':lent<-0.005?'neg':'muted'}" style="font-size:13px">${lent>0.005?'you lent':lent<-0.005?'you owe':'not involved'}</span><small class="${lent>0.005?'pos':lent<-0.005?'neg':'muted'}" style="font-size:13.5px;font-weight:800">${Math.abs(lent)>0.005?money(Math.abs(lent)):''}</small></span>`}
   const th=(e.photos||[])[0];
   return `<button class="ex" ${e.fromRes?`data-edit="reservations" data-id="${esc(e.fromRes)}"`:`data-act="editExpense" data-id="${esc(e.id)}"`}><span class="lc" style="padding:0">${th?`<img class="exth" src="${esc(photoSrc(th))}" alt="">`:`<span class="ic" style="--tt:${C.t};--tc:${C.c}">${icon(C.i,18)}</span>`}</span><span class="grow"><b style="display:block" class="trunc">${esc(e.desc||'Expense')}</b>${tags?`<span class="tags" style="margin:2px 0 3px">${tags}</span>`:''}<span class="muted small">${e.paidBy?esc(e.paidBy)+' paid':'Unpaid'} ${money(tot)} · ${e.split&&e.split.mode==='exact'?'custom split':'split '+n+' way'+(n===1?'':'s')}</span></span>${right}</button>`;
 }
-function payRow(p){return `<button class="ex" data-act="editPayment" data-id="${esc(p.id)}"><span class="lc" style="padding:0"><span class="ic" style="--tt:#E3F4EB;--tc:#3E9A72">${icon('swap',18)}</span></span><span class="grow"><b style="display:block">${esc(p.from)} paid ${esc(p.to)}</b><span class="muted small">Settlement</span></span><span class="amt pos">${money(+p.amount||0)}</span></button>`}
+function payRow(p){return `<button class="ex" data-act="editPayment" data-id="${esc(p.id)}"><span class="lc" style="padding:0"><span class="ic" style="--tt:#E3F4EB;--tc:#3E9A72">${icon('swap',18)}</span></span><span class="grow"><b style="display:block">${esc(p.from)} paid ${esc(p.to)}</b><span class="muted small trunc" style="display:block">${(()=>{const ap=(p.applies||[]).map(a=>{const e=allExpenses().find(x=>x.id===a.exp);return e?e.desc||'Expense':null}).filter(Boolean);return ap.length?'For '+esc(ap.join(', ')):'Settlement'})()}${p.note?' · '+esc(p.note):''}</span></span><span class="amt pos">${money(+p.amount||0)}</span></button>`}
 
 /* ---------------- hero sky ---------------- */
 function paintHeroSky(c){
@@ -1622,6 +1636,7 @@ function costHTML(v){
   <div class="fld" style="margin-top:12px"><span>Split between</span><div class="chips" data-multi="csplit">${tr.map(p=>`<button type="button" class="pchip ${sp.people.includes(p)?'on':''}" data-p="${esc(p)}">${avatar(p,22)} ${esc(p)}</button>`).join('')}</div><div class="row" style="margin-top:4px;gap:14px"><button type="button" class="link" data-call>Select all</button><button type="button" class="link" data-cfor>Match “For” people</button></div></div>
   <div class="fld" style="margin-top:12px"><span>How to split</span><div class="seg" data-cmode><button type="button" class="${sp.mode!=='exact'?'on':''}" data-m="equal">Equally</button><button type="button" class="${sp.mode==='exact'?'on':''}" data-m="exact">Exact amounts</button></div><div data-cexact></div><div class="hint" data-chint></div></div>
   <label class="fld chk" style="padding-top:8px"><input type="checkbox" data-c="settled" ${v.settled?'checked':''}><span>Already settled. Everyone has paid their share.</span></label>
+  ${v.id?paidBlock(allExpenses().find(x=>x.id==='bk-'+v.id)):''}
   <div class="fld" style="margin-top:12px" data-bkph><span>Receipts & photos</span><div class="phgrid" data-phgrid></div><small data-phhint></small></div>
   <div class="small muted" style="display:flex;gap:6px;margin-top:6px">${icon('wallet',15)}<span>The cost is added to Expenses automatically and stays in sync with this booking.</span></div>
   </div>`;
@@ -1792,6 +1807,7 @@ function openExpense(item,prefill,dupOf){
     <div class="fld"><span>How to split</span><div class="seg" data-modeseg><button type="button" class="${e.split.mode!=='exact'?'on':''}" data-m="equal">Equally</button><button type="button" class="${e.split.mode==='exact'?'on':''}" data-m="exact">Exact amounts</button></div>
       <div id="exactBox"></div><div class="hint" id="splitHint"></div></div>
     <label class="fld chk" style="padding-top:0"><input type="checkbox" name="settled" ${e.settled?'checked':''}><span>Already settled. Everyone has paid their share.</span></label>
+    ${item?paidBlock(allExpenses().find(x=>x.id===item.id)):''}
     <div class="fld"><span>Receipts & photos</span><div class="phgrid" id="phgrid"></div><small id="phhint"></small></div>
     <label class="fld"><span>Notes</span><textarea name="notes" placeholder="Optional">${esc(e.notes||'')}</textarea></label>
     <div class="factions">${item?delBtn():''}<button class="btn gold" type="submit">${item?'Save':'Add expense'}</button></div>
@@ -1842,16 +1858,38 @@ function openExpense(item,prefill,dupOf){
 }
 function openPayment(p,prefill,dupOf){
   if(S.readonly){toast('View-only access');return}
-  const tr=travelers();const v=p||{from:prefill.from,to:prefill.to,amount:prefill.amount,date:todayIso()};const cur=dispCur();
+  const tr=travelers();const v=p||{from:prefill.from,to:prefill.to,amount:prefill.amount,date:prefill.date||todayIso(),applies:prefill.applies||[]};const cur=dispCur();
+  const dec=cur==='THB'?0:2;const show=b=>(+fromBase(b,cur)).toFixed(dec);const excl=p?p.id:null;
+  let ap={};(v.applies||[]).forEach(a=>ap[a.exp]=show(+a.amt||0));
   openSheet(`<div class="shead"><h3>${p?'Edit':dupOf?'Copy':'Record'} payment</h3><div class="row" style="gap:8px">${p?dupBtn():''}<button class="ibtn" data-close>${icon('x',18)}</button></div></div>
   ${dupOf?dupNote(dupOf):''}<form class="f"><label class="fld half"><span>From</span><select name="from">${tr.map(x=>`<option ${x===v.from?'selected':''}>${esc(x)}</option>`).join('')}</select></label><label class="fld half"><span>To</span><select name="to">${tr.map(x=>`<option ${x===v.to?'selected':''}>${esc(x)}</option>`).join('')}</select></label>
-  <label class="fld half"><span>Amount (${esc(cur)})</span><input name="amount" inputmode="decimal" value="${(+fromBase(+v.amount||0,cur)).toFixed(cur==='THB'?0:2)}"></label><label class="fld half"><span>Date</span><input type="date" name="date" value="${esc(v.date||'')}"></label>
+  <label class="fld half"><span>Amount (${esc(cur)})</span><input name="amount" inputmode="decimal" value="${v.amount?show(+v.amount):''}" placeholder="0"></label><label class="fld half"><span>Date</span><input type="date" name="date" value="${esc(v.date||'')}"></label>
+  <div class="fld"><div class="row" style="justify-content:space-between"><span>Apply to expenses <small style="font-weight:600;text-transform:none;letter-spacing:0">· optional</small></span><button type="button" class="link small" data-fill>Fill oldest first</button></div><div id="aplist"></div><div class="hint" id="aphint"></div></div>
+  <label class="fld"><span>Note</span><input name="note" value="${esc(v.note||'')}" placeholder="Optional, e.g. Venmo"></label>
   <div class="factions">${p?delBtn():''}<button class="btn gold">Save</button></div></form>`,sh=>{
+    const f=$('form',sh);const num=x=>Math.max(0,parseFloat(String(x||'').replace(/[^\d.]/g,''))||0);
+    let list=[];
+    const sum=()=>list.reduce((t,x)=>t+(ap[x.e.id]!=null?num(ap[x.e.id]):0),0);
+    function hint(){const h=$('#aphint',sh);if(!list.length){h.textContent=f.from.value===f.to.value?'Pick two different people.':`${f.from.value} doesn’t owe ${f.to.value} on any open expense. The payment still counts toward the balance.`;return}
+      const a=num(f.amount.value),u=sum();h.innerHTML=u>0?`Applied <b>${esc(fmtMoney(u,cur))}</b> of ${esc(fmtMoney(a,cur))}${a-u>0.005?` · ${esc(fmtMoney(a-u,cur))} goes toward the overall balance`:''}`:'Not tied to specific expenses. It counts toward the overall balance.'}
+    function draw(){list=openFor(f.from.value,f.to.value,excl).filter(x=>x.left>0.005||ap[x.e.id]!=null);Object.keys(ap).forEach(k=>{if(!list.some(x=>x.e.id===k))delete ap[k]});
+      $('#aplist',sh).innerHTML=list.length?`<div class="aplist">${list.map(x=>{const on=ap[x.e.id]!=null;return `<div class="aprow"><label class="grow row" style="gap:10px;min-width:0;align-items:center"><input type="checkbox" data-apchk="${esc(x.e.id)}" ${on?'checked':''}><span class="grow" style="min-width:0"><b class="trunc" style="display:block;font-size:14px">${esc(x.e.desc||'Expense')}</b><span class="muted small">${x.e.date?esc(fmtD(x.e.date,{month:'short',day:'numeric'}))+' · ':''}${x.left<x.share-0.005?`${esc(money(x.left,cur))} left of ${esc(money(x.share,cur))}`:`owes ${esc(money(x.share,cur))}`}</span></span></label><input class="apamt" inputmode="decimal" data-apamt="${esc(x.e.id)}" value="${on?esc(ap[x.e.id]):''}" placeholder="${show(x.left)}" ${on?'':'disabled'} aria-label="Amount for ${esc(x.e.desc||'expense')}"></div>`}).join('')}</div>`:'';hint()}
+    function bump(){const u=sum();if(u>num(f.amount.value)+0.005)f.amount.value=u.toFixed(dec);hint()}
+    function fill(){const a=num(f.amount.value);let r=a;ap={};list.forEach(x=>{const m=Math.min(+fromBase(x.left,cur),r);if(m>0.005){ap[x.e.id]=m.toFixed(dec);r-=m}});if(!a){list.forEach(x=>ap[x.e.id]=show(x.left));f.amount.value=sum().toFixed(dec)}draw()}
+    f.from.addEventListener('change',()=>{ap={};draw()});f.to.addEventListener('change',()=>{ap={};draw()});f.amount.addEventListener('input',hint);
+    $('[data-fill]',sh).onclick=fill;
+    sh.addEventListener('change',e=>{const id=e.target.dataset&&e.target.dataset.apchk;if(id==null)return;const x=list.find(y=>y.e.id===id);
+      if(e.target.checked){const others=sum();const a=num(f.amount.value);const room=a-others;ap[id]=(room>0.005?Math.min(room,+fromBase(x.left,cur)):+fromBase(x.left,cur)).toFixed(dec)}else delete ap[id];draw();bump()});
+    sh.addEventListener('input',e=>{const id=e.target.dataset&&e.target.dataset.apamt;if(id==null)return;ap[id]=e.target.value;bump()});
+    sh.addEventListener('focusout',e=>{const id=e.target.dataset&&e.target.dataset.apamt;if(id==null)return;const x=list.find(y=>y.e.id===id);const mx=+fromBase(x.left,cur);if(num(ap[id])>mx+0.005){ap[id]=mx.toFixed(dec);e.target.value=ap[id];toast(`That’s all ${f.from.value} owes on this one`);bump()}});
+    draw();if(prefill&&prefill.autoFill)fill();
     $('[data-close]',sh).onclick=()=>closeSheet();
-    $('form',sh).addEventListener('submit',e=>{e.preventDefault();const f=e.target;const a=toBase(parseFloat(f.amount.value)||0,cur);if(!(a>0)||f.from.value===f.to.value){toast('Check the amount and people');return}
-      Store.put('payments',{...(p||{}),id:p?p.id:uid(),from:f.from.value,to:f.to.value,amount:Math.round(a*100)/100,date:f.date.value});closeSheet();toast('Payment recorded')});
+    f.addEventListener('submit',e=>{e.preventDefault();const a=toBase(num(f.amount.value),cur);if(!(a>0)||f.from.value===f.to.value){toast('Check the amount and people');return}
+      const applies=list.filter(x=>ap[x.e.id]!=null&&num(ap[x.e.id])>0).map(x=>({exp:x.e.id,amt:Math.round(Math.min(x.left,toBase(num(ap[x.e.id]),cur))*1e4)/1e4}));
+      const u=applies.reduce((t,x)=>t+x.amt,0);
+      Store.put('payments',{...(p||{}),id:p?p.id:uid(),from:f.from.value,to:f.to.value,amount:Math.round(Math.max(a,u)*1e4)/1e4,date:f.date.value,applies,note:f.note.value.trim()});closeSheet();toast(applies.length?`Payment recorded · applied to ${applies.length} expense${applies.length>1?'s':''}`:'Payment recorded')});
     armDelete(sh,()=>{Store.del('payments',p.id);toast('Deleted')});
-    const dbt=$('[data-dup]',sh);if(dbt)dbt.onclick=()=>{const f=$('form',sh);openPayment(null,{from:f.from.value,to:f.to.value,amount:toBase(parseFloat(f.amount.value)||0,cur),date:f.date.value},`${f.from.value} → ${f.to.value}`)};
+    const dbt=$('[data-dup]',sh);if(dbt)dbt.onclick=()=>{openPayment(null,{from:f.from.value,to:f.to.value,amount:toBase(num(f.amount.value),cur),date:f.date.value},`${f.from.value} → ${f.to.value}`)};
   });
 }
 function openBudgets(){
@@ -1994,7 +2032,8 @@ document.addEventListener('click',e=>{
   else if(act==='addExpense')openExpense();
   else if(act==='editExpense'){const x=S.expenses.find(z=>z.id===a.dataset.id);x&&openExpense(x)}
   else if(act==='editPayment'){const x=S.payments.find(z=>z.id===a.dataset.id);x&&openPayment(x)}
-  else if(act==='recordPay')openPayment(null,{from:a.dataset.from,to:a.dataset.to,amount:+a.dataset.amt});
+  else if(act==='recordPay')openPayment(null,{from:a.dataset.from,to:a.dataset.to,amount:+a.dataset.amt,autoFill:true});
+  else if(act==='payToward'){const x=allExpenses().find(z=>z.id===a.dataset.exp);const r=x&&owedOn(x).find(z=>z.p===a.dataset.from);if(r)openPayment(null,{from:r.p,to:x.paidBy,amount:r.left,applies:[{exp:x.id,amt:r.left}]})}
   else if(act==='addReservation')openForm('reservations',null,UI.bkType&&UI.bkType!=='All'?{category:UI.bkType}:null);
   else if(act==='addResType')openForm('reservations',null,{category:a.dataset.cat});
   else if(act==='fixYears'){const md=misdated();md.forEach(m=>Store.put(m.c,shiftRec(m.r,m.n)));toast(`Fixed ${md.length} date${md.length>1?'s':''}`)}
