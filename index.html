@@ -95,6 +95,12 @@ h2.pg{font-size:30px;margin:6px 0 2px}
 .aprow .apamt:disabled{opacity:.45}
 .apwrap{position:relative;flex:none}.apwrap i{position:absolute;left:9px;top:50%;transform:translateY(-50%);font-style:normal;font-weight:700;color:#8A8296;font-size:13px;pointer-events:none}.apwrap .apamt{padding-left:22px!important}
 .paidlist{display:grid;gap:10px}
+.guide{display:grid;gap:12px;padding-bottom:8px}
+.gsec{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#8A8296;margin-top:6px}
+.gstep{display:flex;gap:12px;align-items:flex-start}
+.gnum{flex:none;width:28px;height:28px;border-radius:50%;background:#E1F2EE;color:#1F7A6E;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center}
+.gtip{display:flex;gap:8px;align-items:flex-start;background:#FFF6E3;border:1px solid #F1DDB3;border-radius:14px;padding:10px 12px;font-size:13px;color:#4C4659;margin-top:4px}
+.gtip svg{flex:none;margin-top:2px;color:#B7791F}
 .paidrow{display:flex;align-items:center;gap:10px}
 .hcal{padding:12px 12px 10px}
 .hcal .mh{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
@@ -1294,7 +1300,7 @@ function vMoney(){
     <div class="three"><div><span>${me?'Your share':'Per person (avg)'}</span><b>${money(me?myShare:tot/tr.length)}</b></div><div><span>${me?'You paid':'Expenses'}</span><b>${me?money(myPaid):S.expenses.length}</b></div></div>
     <div class="row" style="margin-top:14px;flex-wrap:wrap;gap:6px"><span class="small" style="opacity:.8;font-weight:700">I am:</span>${tr.map(p=>`<button class="pchip ${me===p?'on':''}" style="${me===p?'background:#fff;color:#0F3B3A;border-color:#fff':'background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.2)'}" data-me="${esc(p)}">${avatar(p,20)} ${esc(p)}</button>`).join('')}</div>
   </section>
-  <div class="sec"><h3>Settle up</h3></div>
+  <div class="sec"><h3>Settle up</h3><button class="link" data-act="payGuide">${icon('info',15)} How it works</button></div>
   <div class="card">${sug.map(s=>`<div class="settle">${avatar(s.from,30)}<div class="grow"><b>${esc(s.from)}</b> <span class="muted">pays</span> <b>${esc(s.to)}</b><div class="small" style="font-weight:800">${esc(fmtC(s.amount,s.cur))} <span class="muted" style="font-weight:600">· in ${esc(s.cur)}</span></div></div>${S.readonly?'':`<button class="btn sm ghost" data-act="recordPay" data-from="${esc(s.from)}" data-to="${esc(s.to)}" data-amt="${s.amount}" data-paycur="${esc(s.cur)}">Record payment</button>`}</div>`).join('')||`<div class="empty small">${allExpenses().length?'Everyone is square. 🎉':'Add an expense to see who owes whom.'}</div>`}</div>
   <div class="sec"><h3>Balances</h3></div>
   <div class="card">${tr.map(p=>{const v=b[p]||0;const w=Math.abs(v)/maxAbs*50;return `<div class="bal">${avatar(p,28)}<div><b style="font-size:14px">${esc(p)}</b><div style="position:relative;height:6px;background:#F1EADF;border-radius:9px;margin-top:5px"><i style="position:absolute;top:0;bottom:0;border-radius:9px;${v>=0?`left:50%;width:${w}%;background:#3E9A72`:`right:50%;width:${w}%;background:#E0675C`}"></i><i style="position:absolute;left:50%;top:-2px;bottom:-2px;width:2px;background:#D7CCB9"></i></div></div><span style="font-size:14px;text-align:right">${(()=>{const ps=balParts(B,p);return ps.length?ps.map(x=>`<span class="${x.v>0?'pos':'neg'}" style="display:block">${x.v>0?'+':''}${esc(fmtC(x.v,x.c))}</span>`).join(''):'<span class="muted">Settled</span>'})()}</span></div>`}).join('')}</div>
@@ -1924,6 +1930,23 @@ function openPayment(p,prefill,dupOf){
     const dbt=$('[data-dup]',sh);if(dbt)dbt.onclick=()=>{openPayment(null,{from:f.from.value,to:f.to.value,amount:num(f.amount.value),cur:pcur,date:f.date.value},`${f.from.value} → ${f.to.value}`)};
   });
 }
+function openPayGuide(){
+  const step=(n,t,b)=>`<div class="gstep"><span class="gnum">${n}</span><div><b>${t}</b><div class="small" style="color:#4C4659;margin-top:2px">${b}</div></div></div>`;
+  openSheet(`<div class="shead"><h3>How expenses & payments work</h3><button class="ibtn" data-close>${icon('x',18)}</button></div>
+  <div class="guide">
+    <div class="gsec">The basics</div>
+    ${step(1,'Log it in the currency you paid','Add an expense in <b>฿ THB</b> or <b>$ USD</b>, as it appears on the receipt. Pick who paid and who it’s split with. Bookings with a cost are added automatically.')}
+    ${step(2,'Balances stay in each currency','Baht expenses are owed in baht and dollar expenses in dollars. Settle up suggests exact amounts per currency, so card exchange rates never throw things off.')}
+    ${step(3,'Settle up','Tap <b>Record payment</b> next to a suggestion. The exact amount and currency are filled in, and the payment is applied to the oldest open expenses first.')}
+    <div class="gsec">Paying part of what you owe</div>
+    ${step('A','From one expense','Open the expense (or booking) → <b>Who’s paid back</b> → tap <b>Pay</b> next to the person. Change the amount to what was paid, then <b>Save</b>.')}
+    ${step('B','From Record payment','Tick only the expenses the payment is for and type how much goes to each. The total updates as you go. Untick anything it doesn’t cover.')}
+    ${step('C','Not for anything specific?','Leave every expense unticked. The payment still lowers the overall balance in that currency.')}
+    <div class="gsec">Paid in a different currency</div>
+    ${step('$','e.g. a card charged in USD for a baht bill','In Record payment, switch to <b>$ USD</b>. Tick the expense and type the <b>baht it covers</b>, then enter the <b>exact dollars charged</b> as the amount. That baht is cleared in full.')}
+    <div class="gtip">${icon('check',14,2.4)}<span>Paid outside the app? Tick <b>Already settled</b> on the expense. Use <b>Note</b> on a payment for “Venmo”, “cash” and so on. The ฿ / $ switch at the top of this page only changes how totals are shown.</span></div>
+  </div>`,sh=>{$('[data-close]',sh).onclick=()=>closeSheet()});
+}
 function openBudgets(){
   const b=S.trip.budgets||{};const cur=base();
   openSheet(`<div class="shead"><h3>Category budgets</h3><button class="ibtn" data-close>${icon('x',18)}</button></div><p class="muted" style="margin:-6px 0 14px">Group totals in ${esc(cur)}. Leave blank for no target.</p>
@@ -2064,6 +2087,7 @@ document.addEventListener('click',e=>{
   else if(act==='addExpense')openExpense();
   else if(act==='editExpense'){const x=S.expenses.find(z=>z.id===a.dataset.id);x&&openExpense(x)}
   else if(act==='editPayment'){const x=S.payments.find(z=>z.id===a.dataset.id);x&&openPayment(x)}
+  else if(act==='payGuide')openPayGuide();
   else if(act==='recordPay')openPayment(null,{from:a.dataset.from,to:a.dataset.to,amount:+a.dataset.amt,cur:a.dataset.paycur,autoFill:true});
   else if(act==='payToward'){const x=allExpenses().find(z=>z.id===a.dataset.exp);const r=x&&owedOn(x).find(z=>z.p===a.dataset.from);if(r)openPayment(null,{from:r.p,to:x.paidBy,amount:r.left,cur:ecur(x),applies:[{exp:x.id,amt:r.left}]})}
   else if(act==='addReservation')openForm('reservations',null,UI.bkType&&UI.bkType!=='All'?{category:UI.bkType}:null);
