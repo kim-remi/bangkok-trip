@@ -734,6 +734,11 @@ function balancesBy(){const B={};const add=(c,who,v)=>{(B[c]=B[c]||{})[who]=(B[c
   S.payments.forEach(p=>{const pc=payCur(p);let used=0;(p.applies||[]).forEach(a=>{const e=ex.find(x=>x.id===a.exp);if(!e)return;const c=ecur(e),cov=apCover(a,p,e);add(c,p.from,cov);add(c,p.to,-cov);used+=apPaid(a,p,e)});
     const rem=(+p.amount||0)-used;if(Math.abs(rem)>1e-6){add(pc,p.from,rem);add(pc,p.to,-rem)}});
   return B}
+function pairDebts(){const P={};const add=(c,a,b,v)=>{if(a===b||!v)return;const k=a<b?a+'\u0001'+b:b+'\u0001'+a;const sg=a<b?1:-1;(P[c]=P[c]||{})[k]=(P[c][k]||0)+sg*v};const ex=allExpenses();
+  ex.forEach(e=>{if(!e.paidBy||e.settled)return;const c=ecur(e);for(const[q,v]of Object.entries(sharesN(e)))add(c,q,e.paidBy,v)});
+  S.payments.forEach(p=>{const pc=payCur(p);let used=0;(p.applies||[]).forEach(a=>{const e=ex.find(x=>x.id===a.exp);if(!e)return;add(ecur(e),p.from,p.to,-apCover(a,p,e));used+=apPaid(a,p,e)});const rem=(+p.amount||0)-used;if(Math.abs(rem)>1e-6)add(pc,p.from,p.to,-rem)});
+  const out=[];for(const c in P)for(const k in P[c]){const [a,b]=k.split('\u0001');const v=P[c][k];if(Math.abs(v)>=THR(c))out.push(v>0?{from:a,to:b,amount:v,cur:c}:{from:b,to:a,amount:-v,cur:c})}
+  return out.sort((x,y)=>x.from.localeCompare(y.from)||x.to.localeCompare(y.to)||(x.cur===y.cur?0:x.cur===local()?-1:1)||y.amount-x.amount)}
 function balances(){const B=balancesBy();const b={};travelers().forEach(q=>b[q]=0);for(const c in B)for(const q in B[c])b[q]=(b[q]||0)+toBase(B[c][q],c);return b}
 function balParts(B,who){return Object.keys(B).sort((a,c)=>a===local()?-1:1).map(c=>({c,v:(B[c]||{})[who]||0})).filter(x=>Math.abs(x.v)>=THR(x.c))}
 function balText(B,who){const ps=balParts(B,who);if(!ps.length)return{t:'You’re all settled up',k:0};const ow=ps.filter(x=>x.v<0),od=ps.filter(x=>x.v>0);
@@ -1255,7 +1260,7 @@ function vMoney(){
   const myShare=me?allExpenses().reduce((s,e)=>s+(shares(e)[me]||0),0):0;
   const myPaid=me?allExpenses().filter(e=>e.paidBy===me).reduce((s,e)=>s+toBase(e.amount,e.currency),0):0;
   const EST=estAll();
-  const sug=Object.keys(B).sort((a,c)=>a===local()?-1:1).flatMap(c=>settleUp(B[c]).filter(x=>x.amount>=THR(c)).map(x=>({...x,cur:c})));
+  const sug=pairDebts();
   const maxAbs=Math.max(1,...Object.values(b).map(Math.abs));
   const cats=Object.keys(ECATS).map(c=>{const spent=allExpenses().filter(e=>(ECATS[e.category]?e.category:'Other')===c).reduce((s,e)=>s+toBase(e.amount,e.currency),0);const bud=+((S.trip.budgets||{})[c])||0;return{c,spent,bud}}).filter(x=>x.spent>0||x.bud>0);
   // list
@@ -1910,7 +1915,7 @@ function openPayGuide(){
   <div class="guide">
     <div class="gsec">The basics</div>
     ${step(1,'Log it in the currency you paid','Add an expense in <b>฿ THB</b> or <b>$ USD</b>, as it appears on the receipt. Pick who paid and who it’s split with. Bookings with a cost are added automatically.')}
-    ${step(2,'Balances stay in each currency','Baht expenses are owed in baht and dollar expenses in dollars. Settle up suggests exact amounts per currency, so card exchange rates never throw things off.')}
+    ${step(2,'Balances stay in each currency','Baht expenses are owed in baht and dollar expenses in dollars. Settle up shows who owes whom directly (you only ever pay the person who paid for you), with exact amounts per currency.')}
     ${step(3,'Settle up','Tap <b>Record payment</b> next to a suggestion. The exact amount and currency are filled in, and the payment is applied to the oldest open expenses first.')}
     <div class="gsec">Paying part of what you owe</div>
     ${step('A','From one expense','Open the expense (or booking) → <b>Who’s paid back</b> → tap <b>Pay</b> next to the person. Change the amount to what was paid, then <b>Save</b>.')}
